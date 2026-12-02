@@ -107,9 +107,11 @@
               "override-user-agent": "Override User-Agent",
               "restart-on-config-changes": "Restart on config changes",
               "set-proxy": {
+                "apply-failed": "Could not apply the proxy settings.",
+                "invalid": "Enter an HTTP, HTTPS, SOCKS4 or SOCKS5 proxy address. For SOCKS5 credentials, enable Auth Proxy Adapter.",
                 "label": "Set proxy",
                 "prompt": {
-                  "label": "Enter Proxy Address: (leave empty to disable)",
+                  "label": "Proxy address (leave blank to use system settings)",
                   "placeholder": "Example: SOCKS5://127.0.0.1:9999",
                   "title": "Set proxy"
                 }

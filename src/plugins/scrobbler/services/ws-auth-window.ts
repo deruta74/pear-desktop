@@ -4,6 +4,7 @@ import {
   BrowserWindow,
   session,
   type BrowserWindowConstructorOptions,
+  type ProxyConfig,
   type Session,
   type WebPreferences,
   type WebContents,
@@ -39,6 +40,7 @@ export function openScrobblingAuthWindow(
   mainWindow: BrowserWindow,
   url: string,
   signal: AbortSignal,
+  proxy?: ProxyConfig,
 ): AuthSurface {
   let resolveReady!: () => void;
   let rejectReady!: (error: Error) => void;
@@ -366,7 +368,13 @@ export function openScrobblingAuthWindow(
       lifetimeHooks,
     );
     const entry = createOwned(mainWindow, true);
-    entry.window.loadURL(url).then(
+    const load = proxy
+      ? ownedSession.setProxy(proxy).then(() => {
+          if (!current() || !windows.has(entry)) return;
+          return entry.window.loadURL(url);
+        })
+      : entry.window.loadURL(url);
+    load.then(
       () => {
         if (current() && windows.has(entry)) {
           entry.loaded = true;

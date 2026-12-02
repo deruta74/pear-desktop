@@ -21,6 +21,10 @@ import { getAllMenuTemplate, loadAllMenuPlugins } from './loader/menu';
 import { restart } from './providers/app-controls';
 import { startingPages } from './providers/extracted-data';
 import { openMcpDependencyNotices } from './providers/mcp-notices';
+import {
+  applyPlaybackProxy,
+  readProxyAddress,
+} from './providers/playback-proxy';
 import promptOptions from './providers/prompt-options';
 
 import packageJson from '../package.json';
@@ -578,8 +582,8 @@ export const mainMenuTemplate = async (
                 'main.menu.options.submenu.advanced-options.submenu.set-proxy.label',
               ),
               type: 'normal',
-              async click(item: MenuItem) {
-                await setProxy(item, win);
+              async click() {
+                await setProxy(win);
               },
             },
             {
@@ -809,7 +813,7 @@ const publishApplicationMenu = async (
   return ownsPublication() && applicationMenuWindow === win;
 };
 
-async function setProxy(item: Electron.MenuItem, win: BrowserWindow) {
+async function setProxy(win: BrowserWindow) {
   const output = await prompt(
     {
       title: t(
@@ -821,7 +825,7 @@ async function setProxy(item: Electron.MenuItem, win: BrowserWindow) {
       value: config.get('options.proxy'),
       type: 'input',
       inputAttrs: {
-        type: 'url',
+        type: 'text',
         placeholder: t(
           'main.menu.options.submenu.advanced-options.submenu.set-proxy.prompt.placeholder',
         ),
@@ -832,11 +836,44 @@ async function setProxy(item: Electron.MenuItem, win: BrowserWindow) {
     win,
   );
 
-  if (typeof output === 'string') {
-    config.setMenuOption('options.proxy', output);
-    item.checked = output !== '';
-  } else {
-    // User pressed cancel
-    item.checked = !item.checked; // Reset checkbox
+  if (typeof output !== 'string' || !isMenuWindowAlive(win)) return;
+
+  const address = readProxyAddress(output);
+  const proxyKey =
+    'main.menu.options.submenu.advanced-options.submenu.set-proxy';
+  if (address === null) {
+    await dialog.showMessageBox(win, {
+      type: 'error',
+      message: t(`${proxyKey}.invalid`),
+    });
+    return;
   }
+  if (address === config.get('options.proxy')) return;
+
+  const contents = win.webContents;
+  try {
+    await applyPlaybackProxy(contents.session, address);
+  } catch {
+    if (isMenuWindowAlive(win)) {
+      await dialog.showMessageBox(win, {
+        type: 'error',
+        message: t(`${proxyKey}.apply-failed`),
+      });
+    }
+    return;
+  }
+
+  config.setMenuOption('options.proxy', address);
+  if (config.get('options.restartOnConfigChanges') || !isMenuWindowAlive(win))
+    return;
+
+  const current = URL.parse(contents.getURL());
+  const target =
+    current && ['http:', 'https:'].includes(current.protocol)
+      ? current.href
+      : config.get('options.resumeOnStart')
+        ? config.get('url')
+        : config.defaultConfig.url;
+  // did-fail-load shows the existing recovery page when the proxy is unreachable.
+  await contents.loadURL(target).catch(() => {});
 }

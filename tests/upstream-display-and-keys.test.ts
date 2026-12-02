@@ -52,7 +52,7 @@ for (const linux of [false, true])
           'utf8',
         );
         const start = source.indexOf('const disabledFeatures =');
-        const end = source.indexOf("if (config.get('options.proxy'))", start);
+        const end = source.indexOf('// Adds debug features', start);
         const actual = stripTypeScriptTypes(source.slice(start, end));
         const switches: any[] = [];
         const app = {
