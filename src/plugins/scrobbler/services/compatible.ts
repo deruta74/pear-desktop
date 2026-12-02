@@ -1,5 +1,8 @@
 import { net } from 'electron';
 
+import * as config from '@/config';
+import { playbackProxyConfig } from '@/providers/playback-proxy';
+
 import {
   ScrobblerBase,
   projectSong,
@@ -52,7 +55,17 @@ export class CompatibleScrobbler extends ScrobblerBase {
         net.fetch(input instanceof URL ? input.href : input, init));
     this.openSurface =
       dependencies.openAuthSurface ??
-      ((url, signal) => openScrobblingAuthWindow(runtime.window, url, signal));
+      ((url, signal) => {
+        const address = config.get('options.proxy');
+        return openScrobblingAuthWindow(
+          runtime.window,
+          url,
+          signal,
+          typeof address === 'string' && address.trim()
+            ? playbackProxyConfig(address)
+            : undefined,
+        );
+      });
     this.auth = this.newAuth();
   }
   private newAuth() {

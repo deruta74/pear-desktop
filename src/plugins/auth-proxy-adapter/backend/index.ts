@@ -16,13 +16,21 @@ const parseSocksUrl = (socksUrl: string) => {
   // Format: socks5://username:password@your_server_ip:port
 
   const url = URL.parse(socksUrl);
-  if (!url) return null;
+  if (!url || !['socks4:', 'socks5:'].includes(url.protocol)) return null;
+  let username: string;
+  let password: string;
+  try {
+    username = decodeURIComponent(url.username);
+    password = decodeURIComponent(url.password);
+  } catch {
+    return null;
+  }
   return {
-    host: url.hostname,
-    port: parseInt(url.port, 10),
+    host: url.hostname.replace(/^\[|\]$/g, ''),
+    port: url.port ? Number(url.port) : 1080,
     type: url.protocol === 'socks5:' ? 5 : 4,
-    username: url.username,
-    password: url.password,
+    username,
+    password,
   };
 };
 
@@ -56,14 +64,12 @@ export const backend = createBackend<BackendType, AuthProxyConfig>({
     }
 
     const { port, hostname } = serverConfig;
-    // Upstream proxy from system settings
-    const upstreamProxyUrl = config.get('options.proxy');
     // Create SOCKS proxy server
     const socksServer = net.createServer((socket) => {
       socket.once('data', (chunk) => {
         if (Buffer.isBuffer(chunk) && chunk[0] === 0x05) {
           // SOCKS5
-          this.handleSocks5(socket, chunk, upstreamProxyUrl);
+          this.handleSocks5(socket, chunk, config.get('options.proxy'));
         } else {
           socket.end();
         }
@@ -85,10 +91,6 @@ export const backend = createBackend<BackendType, AuthProxyConfig>({
       console.log(
         LoggerPrefix,
         `[Auth-Proxy-Adapter] Enable SOCKS proxy at socks5://${hostname}:${port}`,
-      );
-      console.log(
-        LoggerPrefix,
-        `[Auth-Proxy-Adapter] Using upstream proxy: ${upstreamProxyUrl}`,
       );
       console.log(LoggerPrefix, '===========================================');
     });
@@ -225,8 +227,8 @@ export const backend = createBackend<BackendType, AuthProxyConfig>({
           if (proxySocket.writable) proxySocket.end();
         });
       })
-      .catch((error) => {
-        console.error(LoggerPrefix, '[SOCKS5] Connection error:', error);
+      .catch(() => {
+        console.error(LoggerPrefix, '[SOCKS5] Upstream connection failed');
         // Send failure response to client
         clientSocket.write(
           Buffer.from([0x05, 0x05, 0x00, 0x01, 0, 0, 0, 0, 0, 0]),
