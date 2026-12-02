@@ -51,9 +51,10 @@ async function changeProxy(app: ElectronApplication, address: string) {
   const prompt = await opening;
   await prompt.locator('#data').fill(address, { timeout: 4000 });
   const closing = prompt.waitForEvent('close', { timeout: 3000 });
-  await prompt
-    .locator('form')
-    .evaluate((form: HTMLFormElement) => form.requestSubmit());
+  // Submitting closes the prompt synchronously. Let the evaluation return first.
+  await prompt.locator('form').evaluate((form: HTMLFormElement) => {
+    setTimeout(() => form.requestSubmit(), 0);
+  });
   await closing;
 }
 
